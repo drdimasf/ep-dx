@@ -22,13 +22,32 @@
   </header>
 
   <main class="max-w-7xl mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <!-- Columna 1: Lista de pacientes -->
+    <!-- Columna 1: Lista de pacientes + Buscador -->
     <section class="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col gap-3 h-fit">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-semibold text-slate-700">Pacientes / Camas</h2>
         <button onclick="nuevoPaciente()" class="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg transition">+ Nuevo</button>
       </div>
-      <div id="listaPacientes" class="space-y-2 max-h-[72vh] overflow-y-auto pr-1"></div>
+
+      <!-- Cuadro de búsqueda -->
+      <div class="relative">
+        <input
+          id="buscadorPacientes"
+          type="text"
+          oninput="renderLista()"
+          placeholder="Buscar ID, cama, dx o med..."
+          class="w-full bg-slate-50 border border-slate-300 rounded-lg pl-3 pr-7 py-1.5 text-xs focus:outline-none focus:border-cyan-500"
+        />
+        <button
+          type="button"
+          onclick="limpiarBusqueda()"
+          title="Limpiar búsqueda"
+          class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-sm font-bold leading-none"
+        >&times;</button>
+      </div>
+
+      <div id="contadorPacientes" class="text-[11px] text-slate-500 -mt-1"></div>
+      <div id="listaPacientes" class="space-y-2 max-h-[66vh] overflow-y-auto pr-1"></div>
     </section>
 
     <!-- Columna 2: Ficha y Dictado -->
@@ -208,6 +227,15 @@
       el.style.height = Math.max(el.scrollHeight + 8, 72) + 'px';
     }
 
+    function limpiarBusqueda() {
+      const input = document.getElementById('buscadorPacientes');
+      if (input) {
+        input.value = '';
+        renderLista();
+        input.focus();
+      }
+    }
+
     function cargarDatos() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -230,8 +258,41 @@
 
     function renderLista() {
       const cont = document.getElementById('listaPacientes');
+      const contador = document.getElementById('contadorPacientes');
+      const inputBusq = document.getElementById('buscadorPacientes');
+      const termino = (inputBusq ? inputBusq.value : '').trim().toLowerCase();
+
+      const filtrados = pacientes.filter(p => {
+        if (!termino) return true;
+        const bloque = [
+          p.cama,
+          p.idPaciente,
+          p.hospital,
+          p.estado,
+          p.edadSexo,
+          p.diagnostico,
+          p.medicacion,
+          p.estudios,
+          p.plan,
+          p.novedad,
+          p.pendiente
+        ].join(' ').toLowerCase();
+        return bloque.includes(termino);
+      });
+
+      if (contador) {
+        contador.textContent = termino
+          ? `Mostrando ${filtrados.length} de ${pacientes.length} pacientes`
+          : `${pacientes.length} ${pacientes.length === 1 ? 'paciente' : 'pacientes'} en lista`;
+      }
+
       cont.innerHTML = '';
-      pacientes.forEach(p => {
+      if (!filtrados.length) {
+        cont.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">Sin coincidencias para esa búsqueda.</div>';
+        return;
+      }
+
+      filtrados.forEach(p => {
         const activo = p.uid === seleccionadoUid;
         const btn = document.createElement('button');
         btn.type = 'button';
