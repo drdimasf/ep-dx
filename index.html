@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EP-Dx | Asistente Clínico</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #f8fafc; font-family: 'Inter', system-ui, sans-serif; }
+    /* Scrollbars discretas para paneles de escritorio */
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    /* Animación de pulso para micrófono activo */
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(225, 29, 72, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+    }
+    .mic-active { animation: pulse-ring 1.5s infinite; }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Barra superior -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center shadow-inner shrink-0">
+          <!-- Icono SVG pulso cardíaco -->
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3.5l2-5 3.5 10 2.5-6 1.5 1H21" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight">EP-Dx <span class="text-teal-400 font-medium">| Asistente Clínico</span></h1>
+          <p class="text-[11px] text-slate-300 leading-tight hidden sm:block">Cardiología y Electrofisiología · HSR · HNiños · CURF</p>
+        </div>
+      </div>
+
+      <!-- Acciones globales -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btnCopyPaseSala" onclick="copyPaseSala()" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 active:scale-[0.98] text-xs font-semibold transition flex items-center gap-1.5 shadow-sm" title="Copiar resumen de todas las camas internadas activas">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          <span class="hidden sm:inline">Copiar Pase de Sala</span>
+          <span class="sm:hidden">Pase</span>
+        </button>
+
+        <button onclick="exportJSON()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition" title="Exportar respaldo JSON">
+          Exportar JSON
+        </button>
+
+        <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer" title="Importar respaldo JSON">
+          Importar JSON
+          <input type="file" id="importJsonInput" accept="application/json" class="hidden" onchange="importJSON(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- Navegación móvil (solo < lg) -->
+    <div class="lg:hidden flex border-t border-slate-800 bg-slate-900/95 text-xs font-medium">
+      <button onclick="switchMobileTab('list')" id="mobTab-list" class="flex-1 py-2.5 text-center border-b-2 border-teal-400 text-teal-300">1. Pacientes</button>
+      <button onclick="switchMobileTab('editor')" id="mobTab-editor" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-400">2. Dictado</button>
+      <button onclick="switchMobileTab('output')" id="mobTab-output" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-400">3. Salidas</button>
+    </div>
+  </header>
+
+  <!-- Contenedor principal de 3 columnas -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+
+    <!-- COLUMNA 1: Lista de Pacientes / Camas -->
+    <section id="panel-list" class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col max-h-[calc(100vh-110px)] overflow-hidden">
+      <div class="p-3 border-b border-slate-100 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-800">Pacientes / Camas</h2>
+          <button onclick="openNewPatientModal()" class="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition flex items-center gap-1 shadow-sm">
+            <span>+ Nuevo Paciente</span>
+          </button>
+        </div>
+
+        <!-- Buscador -->
+        <div class="relative">
+          <svg class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          <input type="text" id="searchInput" oninput="renderPatientList()" placeholder="Buscar PAC-XXXX, cama o dx..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+        </div>
+
+        <!-- Filtro por tipo -->
+        <div class="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-medium" id="typeFilterBar">
+          <button onclick="setTypeFilter('Todos')" data-type="Todos" class="py-1 rounded-lg bg-white text-slate-900 shadow-sm transition">Todos</button>
+          <button onclick="setTypeFilter('Internado')" data-type="Internado" class="py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Intern.</button>
+          <button onclick="setTypeFilter('Consultorio')" data-type="Consultorio" class="py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Consul.</button>
+          <button onclick="setTypeFilter('Dispositivo')" data-type="Dispositivo" class="py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Dispos.</button>
+        </div>
+
+        <!-- Filtro por sede -->
+        <div class="flex items-center gap-1 text-[11px] font-medium" id="hospitalFilterBar">
+          <button onclick="setHospitalFilter('Todas')" data-hosp="Todas" class="flex-1 py-1 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 transition">Todas</button>
+          <button onclick="setHospitalFilter('HSR')" data-hosp="HSR" class="flex-1 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">HSR</button>
+          <button onclick="setHospitalFilter('HNiños')" data-hosp="HNiños" class="flex-1 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">HNiños</button>
+          <button onclick="setHospitalFilter('CURF')" data-hosp="CURF" class="flex-1 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">CURF</button>
+        </div>
+      </div>
+
+      <!-- Lista scrolleable de tarjetas -->
+      <div id="patientList" class="flex-1 overflow-y-auto custom-scroll p-2.5 space-y-2 bg-slate-50/60"></div>
+    </section>
+
+    <!-- COLUMNA 2: Editor + Dictado rápido -->
+    <section id="panel-editor" class="hidden lg:flex lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex-col max-h-[calc(100vh-110px)] overflow-hidden">
+      <div id="editorEmptyState" class="hidden flex-1 flex items-center justify-center p-8 text-center text-slate-400 text-sm">
+        Seleccioná un paciente de la lista o creá uno nuevo para comenzar.
+      </div>
+
+      <div id="editorContent" class="flex-1 flex flex-col overflow-hidden">
+        <!-- Encabezado editable rápido -->
+        <div class="p-3.5 border-b border-slate-100 bg-slate-50/70 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="edIdBadge" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-mono font-semibold">PAC-XXXX-DDMMAA</span>
+              <span id="edDocTargetBadge" class="px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[11px] font-semibold">Consultorio_Activos_5-9</span>
+            </div>
+            <button onclick="deleteSelectedPatient()" class="text-[11px] text-rose-600 hover:text-rose-700 font-medium px-2 py-1 rounded-lg hover:bg-rose-50 transition" title="Eliminar paciente del navegador">
+              Eliminar
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Cama / Ubicación</label>
+              <input type="text" id="edCama" onchange="saveCurrentDraft()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" placeholder="Ej: UTI abierta - Cama 4" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Hospital / Sede</label>
+              <select id="edHospital" onchange="saveCurrentDraft()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                <option value="HSR">HSR</option>
+                <option value="HNiños">HNiños</option>
+                <option value="CURF">CURF</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Estado de internación</label>
+              <select id="edEstado" onchange="saveCurrentDraft()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                <option value="Internado">Internado</option>
+                <option value="En espera material">En espera material</option>
+                <option value="Agendado">Agendado</option>
+                <option value="Alta">Alta</option>
+                <option value="Derivado">Derivado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="sm:col-span-2">
+              <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Diagnóstico principal</label>
+              <input type="text" id="edDiagnostico" onchange="saveCurrentDraft()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Tipo de seguimiento</label>
+              <select id="edTipo" onchange="onTypeChanged()" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                <option value="Internado">Internado</option>
+                <option value="Consultorio">Consultorio</option>
+                <option value="Dispositivo">Dispositivo (MPD/CDI/CRT)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cuerpo scrolleable del editor -->
+        <div class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3">
+          <!-- Acordeón colapsable: Resumen basal -->
+          <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/40">
+            <button type="button" onclick="toggleAccordion()" class="w-full px-3 py-2 flex items-center justify-between text-left text-xs font-semibold text-slate-700 hover:bg-slate-100/80 transition">
+              <span>Resumen basal y medicación habitual <span class="font-normal text-slate-400">(se carga una sola vez)</span></span>
+              <svg id="accordionChevron" class="w-4 h-4 text-slate-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="accordionBody" class="hidden p-3 pt-0 border-t border-slate-100 space-y-2 bg-white">
+              <textarea id="edResumenBasal" rows="3" onchange="saveCurrentDraft()" class="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" placeholder="Antecedentes, estudios previos, medicación habitual..."></textarea>
+              <div>
+                <label class="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-0.5">Plan / Dispositivo previsto</label>
+                <input type="text" id="edPlan" onchange="saveCurrentDraft()" class="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" placeholder="Ej: ARF istmo cavotricuspídeo (08/01/2027)" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Signos vitales / ECG rápidos -->
+          <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-2.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5">Signos vitales y ECG rápidos</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <input type="text" id="edTA" onchange="saveCurrentDraft()" placeholder="TA (ej: 120/80)" class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+              <input type="text" id="edFC" onchange="saveCurrentDraft()" placeholder="FC (ej: 72 lpm)" class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+              <input type="text" id="edRitmo" onchange="saveCurrentDraft()" placeholder="Ritmo / ECG" class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+              <input type="date" id="edFechaNota" onchange="saveCurrentDraft()" class="px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+            </div>
+          </div>
+
+          <!-- Sección extra para Dispositivos (MPD/CDI/CRT) -->
+          <div id="deviceSection" class="hidden bg-indigo-50/50 border border-indigo-200/80 rounded-xl p-2.5 space-y-2">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Control de Dispositivo (MPD / CDI / CRT)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <input type="text" id="devGenerador" onchange="saveCurrentDraft()" placeholder="Generador (marca/mod)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30 col-span-2" />
+              <input type="text" id="devModo" onchange="saveCurrentDraft()" placeholder="Modo (ej: DDD)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devBateria" onchange="saveCurrentDraft()" placeholder="Batería / Longev." class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devSensado" onchange="saveCurrentDraft()" placeholder="Sensado A/V (mV)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devUmbral" onchange="saveCurrentDraft()" placeholder="Umbral A/V (V/ms)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devImpedancia" onchange="saveCurrentDraft()" placeholder="Impedancia A/V (Ω)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devCargaFA" onchange="saveCurrentDraft()" placeholder="Carga FA (%)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30" />
+              <input type="text" id="devTerapias" onchange="saveCurrentDraft()" placeholder="Terapias / Eventos (ATP, choques, TV/TSV)" class="px-2 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400/30 col-span-2 sm:col-span-4" />
+            </div>
+          </div>
+
+          <!-- Área de Dictado y Nota de hoy -->
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-800">Nota / Dictado de hoy</label>
+              <button type="button" id="btnMic" onclick="toggleDictation()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-2 transition shadow-sm active:scale-[0.98]">
+                <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-rose-500 hidden"></span>
+                <span id="micLabel">🎙️ Dictar (Voz)</span>
+              </button>
+            </div>
+            <textarea id="edNovedadHoy" rows="4" onchange="saveCurrentDraft()" class="w-full px-3 py-2.5 text-sm leading-relaxed border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" placeholder="Escribí o dictá la novedad clínica de hoy frente a la cama..."></textarea>
+            <p id="micStatus" class="text-[11px] text-slate-400 hidden"></p>
+          </div>
+
+          <!-- Conducta / Pendiente -->
+          <div>
+            <label class="block text-xs font-bold text-slate-800 mb-1">Conducta / Próximo paso (Pendiente)</label>
+            <textarea id="edPendiente" rows="2" onchange="saveCurrentDraft()" class="w-full px-3 py-2 text-xs leading-relaxed border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" placeholder="Ej: Seguimiento en UTI, control laboratorio mañana, sostener plan de ARF..."></textarea>
+          </div>
+        </div>
+
+        <!-- Botón principal de generación -->
+        <div class="p-3 border-t border-slate-100 bg-slate-50/70">
+          <button onclick="generateOutputs()" class="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            Generar Evolución y Bloques
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMNA 3: Salidas listas para copiar -->
+    <section id="panel-output" class="hidden lg:flex lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex-col max-h-[calc(100vh-110px)] overflow-hidden">
+      <!-- Pestañas de salida -->
+      <div class="p-2.5 border-b border-slate-100 bg-slate-50/70 space-y-2">
+        <div class="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl text-[11px] font-semibold">
+          <button onclick="switchOutputTab('hce')" id="outTab-hce" class="py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">HCE Plano</button>
+          <button onclick="switchOutputTab('doc')" id="outTab-doc" class="py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Doc Maestro</button>
+          <button onclick="switchOutputTab('tsv')" id="outTab-tsv" class="py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">Fila TSV v3</button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 px-1">
+          <span id="outputHint" class="text-[11px] text-slate-500">Texto plano sin negritas ni viñetas</span>
+          <button onclick="copyActiveOutput()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            Copiar
+          </button>
+        </div>
+      </div>
+
+      <!-- Vista del texto generado -->
+      <div class="flex-1 p-3 overflow-hidden flex flex-col gap-2">
+        <div id="docDestinationBanner" class="hidden px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900 flex items-center justify-between">
+          <span>Destino sugerido:</span>
+          <strong id="docDestinationName" class="font-mono">Consultorio_Activos_5-9</strong>
+        </div>
+
+        <div id="tsvColumnsHint" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-snug">
+          Orden exacto para pegar en <strong>Procedimientos_HSR-HNiños_v3 → Internados</strong>:<br/>
+          <span class="font-mono text-[10px]">Cama | ID_Paciente | Hospital | Fecha_Ingreso | Diagnostico_Base | Dispositivo_Plan | Novedad_Hoy | Pendiente | Estado | Ultima_Act.</span>
+        </div>
+
+        <textarea id="outputTextarea" readonly class="flex-1 w-full p-3 text-xs font-mono leading-relaxed bg-slate-50 border border-slate-200 rounded-xl resize-none focus:outline-none custom-scroll text-slate-800"></textarea>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer discreto -->
+  <footer class="text-center py-2 px-4 text-[11px] text-slate-400">
+    EP-Dx guarda todos los datos únicamente en este navegador (<code class="text-slate-500">localStorage</code>). Usá solo identificadores anonimizados <code class="text-slate-500">PAC-XXXX-DDMMAA</code>.
+  </footer>
+
+  <!-- Modal: Nuevo Paciente -->
+  <div id="newPatientModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-800">Nuevo Paciente Anonimizado</h3>
+        <button onclick="closeNewPatientModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">✕</button>
+      </div>
+      <form id="newPatientForm" onsubmit="createNewPatient(event)" class="p-4 space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">ID Paciente *</label>
+            <input type="text" id="npId" required placeholder="PAC-1234-010180" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 font-mono" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Cama / Ubicación</label>
+            <input type="text" id="npCama" placeholder="UCO-04 o Ambulatorio" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Hospital</label>
+            <select id="npHospital" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="HSR">HSR</option>
+              <option value="HNiños">HNiños</option>
+              <option value="CURF">CURF</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Tipo</label>
+            <select id="npTipo" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="Internado">Internado</option>
+              <option value="Consultorio">Consultorio</option>
+              <option value="Dispositivo">Dispositivo</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Edad</label>
+            <input type="text" id="npEdad" placeholder="56a" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Sexo</label>
+            <select id="npSexo" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="Hombre">Hombre</option>
+              <option value="Mujer">Mujer</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Fecha Ingreso</label>
+            <input type="date" id="npFechaIngreso" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Plan / Dispositivo</label>
+            <input type="text" id="npPlan" placeholder="Ej: Implante MPD DDD" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Diagnóstico principal *</label>
+          <input type="text" id="npDiagnostico" required placeholder="Ej: BAV completo con MP transitorio" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeNewPatientModal()" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 font-medium">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold shadow-sm">Guardar Paciente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast de notificación -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2 transition">
+    <span class="w-2 h-2 rounded-full bg-teal-400"></span>
+    <span id="toastMsg">Copiado al portapapeles</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN, DATOS INICIALES Y ESTADO GLOBAL
+    // =========================================================================
+    const STORAGE_KEY = 'ep_dx_patients_v1';
+
+    function getTodayISO() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function formatDateAR(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    const INITIAL_PATIENTS = [
+      {
+        id: 'PAC-6598-280868',
+        cama: 'UTI abierta - Cama 4',
+        hospital: 'HSR',
+        tipo: 'Internado',
+        estado: 'Internado',
+        fechaIngreso: '2026-12-23',
+        edad: '56a',
+        sexo: 'Hombre',
+        diagnostico: 'Aleteo auricular 2:1 + Doble lesión aórtica en bicúspide (EAO severa / IAO moderada)',
+        plan: 'ARF istmo cavotricuspídeo (08/01/2027) -> luego Cirugía cardiovascular',
+        resumenBasal: 'HTA, asma bronquial, hipoacusia, doble lesión aórtica en bicúspide (EAO severa / IAO moderada, en plan de cirugía CV), aleteo auricular típico antihorario desde 2017. CCG (03/2025): ateromatosis leve en DA. ETE (06/08/2025): sin trombos, AI dilatada, FEVI conservada.',
+        novedadHoy: 'Hoy (24/12) se encuentra en ritmo sinusal e inicia anticoagulación oral.',
+        pendiente: 'Seguimiento de evolución en UTI y sostener plan de ARF de istmo cavotricuspídeo (08/01/2027) -> luego Cirugía cardiovascular.',
+        ta: '120/85',
+        fc: '70 lpm',
+        ritmo: 'Ritmo sinusal',
+        fechaNota: '2026-12-24',
+        ultimaActualizacion: '2026-12-24',
+        device: {
+          generador: '', modo: '', bateria: '', sensado: '', umbral: '', impedancia: '', cargaFA: '', terapias: ''
+        }
+      }
+    ];
+
+    let patients = [];
+    let selectedPatientId = null;
+    let filterType = 'Todos';
+    let filterHospital = 'Todas';
+    let activeOutputTab = 'hce';
+    let recognition = null;
+    let isRecording = false;
+    let toastTimeout = null;
+
+    // =========================================================================
+    // PERSISTENCIA EN LOCALSTORAGE
+    // =========================================================================
+    function loadPatients() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            patients = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Error leyendo localStorage:', e);
+      }
+      patients = JSON.parse(JSON.stringify(INITIAL_PATIENTS));
+      savePatients();
+    }
+
+    function savePatients() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(patients));
+      } catch (e) {
+        console.error('Error guardando localStorage:', e);
+      }
+    }
+
+    // =========================================================================
+    // REGLA DE ENRUTAMIENTO A DOC MAESTRO
+    // =========================================================================
+    function getDocMaestroName(patient) {
+      if (!patient) return 'Consultorio_Activos_0-4';
+      if (patient.tipo === 'Dispositivo') return 'Dispositivos_Activos';
+      const match = String(patient.id || '').match(/PAC-(\d)/i);
+      if (match) {
+        const firstDigit = parseInt(match[1], 10);
+        if (firstDigit >= 0 && firstDigit <= 4) return 'Consultorio_Activos_0-4';
+        if (firstDigit >= 5 && firstDigit <= 9) return 'Consultorio_Activos_5-9';
+      }
+      return 'Consultorio_Activos_0-4';
+    }
+
+    // =========================================================================
+    // FILTROS Y RENDERIZADO DE LISTA
+    // =========================================================================
+    function setTypeFilter(type) {
+      filterType = type;
+      document.querySelectorAll('#typeFilterBar button').forEach(btn => {
+        const active = btn.dataset.type === type;
+        btn.className = active
+          ? 'py-1 rounded-lg bg-white text-slate-900 shadow-sm transition'
+          : 'py-1 rounded-lg text-slate-600 hover:text-slate-900 transition';
+      });
+      renderPatientList();
+    }
+
+    function setHospitalFilter(hosp) {
+      filterHospital = hosp;
+      document.querySelectorAll('#hospitalFilterBar button').forEach(btn => {
+        const active = btn.dataset.hosp === hosp;
+        btn.className = active
+          ? 'flex-1 py-1 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 transition'
+          : 'flex-1 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+      });
+      renderPatientList();
+    }
+
+    function getFilteredPatients() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      return patients.filter(p => {
+        if (filterType !== 'Todos' && p.tipo !== filterType) return false;
+        if (filterHospital !== 'Todas' && p.hospital !== filterHospital) return false;
+        if (q) {
+          const hay = `${p.id} ${p.cama} ${p.diagnostico} ${p.hospital}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderPatientList() {
+      const container = document.getElementById('patientList');
+      const list = getFilteredPatients();
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No hay pacientes que coincidan con el filtro.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => {
+        const isSelected = p.id === selectedPatientId;
+        const docTarget = getDocMaestroName(p);
+        const camaLabel = p.cama && p.cama.trim() ? p.cama : 'Ambulatorio';
+        const hospColor = p.hospital === 'HSR'
+          ? 'bg-sky-100 text-sky-800'
+          : p.hospital === 'HNiños'
+            ? 'bg-violet-100 text-violet-800'
+            : 'bg-emerald-100 text-emerald-800';
+
+        return `
+          <button onclick="selectPatient('${p.id}')" class="w-full text-left p-3 rounded-xl border transition ${
+            isSelected
+              ? 'bg-teal-50/70 border-teal-500 ring-1 ring-teal-500/30 shadow-sm'
+              : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+          }">
+            <div class="flex items-center justify-between gap-1.5 mb-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-semibold truncate max-w-[140px]">${escapeHtml(camaLabel)}</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${hospColor}">${escapeHtml(p.hospital)}</span>
+            </div>
+            <div class="font-mono text-xs font-bold text-slate-900">${escapeHtml(p.id)}</div>
+            <p class="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-snug">${escapeHtml(p.diagnostico || 'Sin diagnóstico')}</p>
+            <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-400">
+              <span class="truncate font-medium text-teal-700">${docTarget}</span>
+              <span>Act: ${formatDateAR(p.ultimaActualizacion)}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    // =========================================================================
+    // SELECCIÓN Y EDICIÓN DEL PACIENTE
+    // =========================================================================
+    function getSelectedPatient() {
+      return patients.find(p => p.id === selectedPatientId) || null;
+    }
+
+    function selectPatient(id) {
+      selectedPatientId = id;
+      const p = getSelectedPatient();
+      const empty = document.getElementById('editorEmptyState');
+      const content = document.getElementById('editorContent');
+
+      if (!p) {
+        empty.classList.remove('hidden');
+        content.classList.add('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      content.classList.remove('hidden');
+
+      document.getElementById('edIdBadge').textContent = p.id;
+      document.getElementById('edDocTargetBadge').textContent = getDocMaestroName(p);
+      document.getElementById('edCama').value = p.cama || '';
+      document.getElementById('edHospital').value = p.hospital || 'HSR';
+      document.getElementById('edEstado').value = p.estado || 'Internado';
+      document.getElementById('edDiagnostico').value = p.diagnostico || '';
+      document.getElementById('edTipo').value = p.tipo || 'Internado';
+      document.getElementById('edResumenBasal').value = p.resumenBasal || '';
+      document.getElementById('edPlan').value = p.plan || '';
+      document.getElementById('edTA').value = p.ta || '';
+      document.getElementById('edFC').value = p.fc || '';
+      document.getElementById('edRitmo').value = p.ritmo || '';
+      document.getElementById('edFechaNota').value = p.fechaNota || getTodayISO();
+      document.getElementById('edNovedadHoy').value = p.novedadHoy || '';
+      document.getElementById('edPendiente').value = p.pendiente || '';
+
+      const dev = p.device || {};
+      document.getElementById('devGenerador').value = dev.generador || '';
+      document.getElementById('devModo').value = dev.modo || '';
+      document.getElementById('devBateria').value = dev.bateria || '';
+      document.getElementById('devSensado').value = dev.sensado || '';
+      document.getElementById('devUmbral').value = dev.umbral || '';
+      document.getElementById('devImpedancia').value = dev.impedancia || '';
+      document.getElementById('devCargaFA').value = dev.cargaFA || '';
+      document.getElementById('devTerapias').value = dev.terapias || '';
+
+      toggleDeviceSection(p.tipo === 'Dispositivo');
+      renderPatientList();
+      updateOutputView();
+
+      if (window.innerWidth < 1024) {
+        switchMobileTab('editor');
+      }
+    }
+
+    function toggleDeviceSection(show) {
+      const el = document.getElementById('deviceSection');
+      if (show) el.classList.remove('hidden');
+      else el.classList.add('hidden');
+    }
+
+    function onTypeChanged() {
+      const tipo = document.getElementById('edTipo').value;
+      toggleDeviceSection(tipo === 'Dispositivo');
+      saveCurrentDraft();
+      const p = getSelectedPatient();
+      if (p) {
+        document.getElementById('edDocTargetBadge').textContent = getDocMaestroName(p);
+      }
+      renderPatientList();
+      updateOutputView();
+    }
+
+    function saveCurrentDraft() {
+      const p = getSelectedPatient();
+      if (!p) return;
+      p.cama = document.getElementById('edCama').value.trim();
+      p.hospital = document.getElementById('edHospital').value;
+      p.estado = document.getElementById('edEstado').value;
+      p.diagnostico = document.getElementById('edDiagnostico').value.trim();
+      p.tipo = document.getElementById('edTipo').value;
+      p.resumenBasal = document.getElementById('edResumenBasal').value.trim();
+      p.plan = document.getElementById('edPlan').value.trim();
+      p.ta = document.getElementById('edTA').value.trim();
+      p.fc = document.getElementById('edFC').value.trim();
+      p.ritmo = document.getElementById('edRitmo').value.trim();
+      p.fechaNota = document.getElementById('edFechaNota').value || getTodayISO();
+      p.novedadHoy = document.getElementById('edNovedadHoy').value.trim();
+      p.pendiente = document.getElementById('edPendiente').value.trim();
+      p.device = {
+        generador: document.getElementById('devGenerador').value.trim(),
+        modo: document.getElementById('devModo').value.trim(),
+        bateria: document.getElementById('devBateria').value.trim(),
+        sensado: document.getElementById('devSensado').value.trim(),
+        umbral: document.getElementById('devUmbral').value.trim(),
+        impedancia: document.getElementById('devImpedancia').value.trim(),
+        cargaFA: document.getElementById('devCargaFA').value.trim(),
+        terapias: document.getElementById('devTerapias').value.trim()
+      };
+      savePatients();
+      document.getElementById('edDocTargetBadge').textContent = getDocMaestroName(p);
+      renderPatientList();
+    }
+
+    function generateOutputs() {
+      const p = getSelectedPatient();
+      if (!p) return;
+      saveCurrentDraft();
+      p.ultimaActualizacion = getTodayISO();
+      savePatients();
+      renderPatientList();
+      updateOutputView();
+      showToast('Evolución y bloques actualizados');
+      if (window.innerWidth < 1024) {
+        switchMobileTab('output');
+      }
+    }
+
+    function toggleAccordion() {
+      const body = document.getElementById('accordionBody');
+      const chev = document.getElementById('accordionChevron');
+      const isHidden = body.classList.contains('hidden');
+      if (isHidden) {
+        body.classList.remove('hidden');
+        chev.classList.add('rotate-180');
+      } else {
+        body.classList.add('hidden');
+        chev.classList.remove('rotate-180');
+      }
+    }
+
+    // =========================================================================
+    // GENERADORES DE SALIDA (HCE, DOC MAESTRO, TSV)
+    // =========================================================================
+    function buildHCEPlainText(p) {
+      const fecha = formatDateAR(p.fechaNota || getTodayISO());
+      const ubicacion = p.cama ? `${p.hospital} - ${p.cama}` : p.hospital;
+      const sexoEdad = [p.sexo, p.edad].filter(Boolean).join(' ') || 'Paciente';
+
+      let examenFisico = 'Signos vitales: ';
+      const sv = [];
+      if (p.ta) sv.push(`TA ${p.ta} mmHg`);
+      if (p.fc) sv.push(`FC ${p.fc}`);
+      examenFisico += sv.length ? sv.join(', ') + '.' : 'no registrados en esta evolución.';
+
+      let estudios = '';
+      if (p.ritmo) {
+        estudios += `ECG (${fecha}): ${p.ritmo}.`;
+      }
+      if (p.tipo === 'Dispositivo') {
+        const d = p.device || {};
+        const devParts = [];
+        if (d.generador) devParts.push(`Generador ${d.generador}`);
+        if (d.modo) devParts.push(`Modo ${d.modo}`);
+        if (d.bateria) devParts.push(`Batería/Longevidad ${d.bateria}`);
+        if (d.sensado) devParts.push(`Sensado A/V ${d.sensado}`);
+        if (d.umbral) devParts.push(`Umbral A/V ${d.umbral}`);
+        if (d.impedancia) devParts.push(`Impedancia A/V ${d.impedancia}`);
+        if (d.cargaFA) devParts.push(`Carga FA ${d.cargaFA}`);
+        if (d.terapias) devParts.push(`Eventos/Terapias: ${d.terapias}`);
+        if (devParts.length) {
+          estudios += (estudios ? '\n' : '') + `Control de dispositivo (${fecha}): ${devParts.join(', ')}.`;
+        }
+      }
+      if (!estudios) {
+        estudios = 'Sin nuevos estudios registrados en el día.';
+      }
+
+      return [
+        `Motivo de consulta / Evolución (${fecha} - ${ubicacion}):`,
+        p.novedadHoy || 'Control evolutivo sin novedades referidas.',
+        '',
+        'Antecedentes:',
+        p.resumenBasal || p.diagnostico || 'Sin antecedentes consignados.',
+        '',
+        'Examen físico:',
+        examenFisico,
+        '',
+        'Estudios complementarios:',
+        estudios,
+        '',
+        'Evaluación:',
+        `${sexoEdad}. ${p.diagnostico || 'En evaluación por Cardiología y Electrofisiología.'}`,
+        '',
+        'Conducta:',
+        p.pendiente || p.plan || 'Continuar seguimiento clínico habitual.'
+      ].join('\n');
+    }
+
+    function buildDocMaestroBlock(p) {
+      const fecha = formatDateAR(p.fechaNota || getTodayISO());
+      const header = `## ${p.id} | ${p.sexo || ''} ${p.edad || ''} | ${p.diagnostico || ''}`.replace(/\s+/g, ' ').trim();
+      const extra = [];
+      if (p.cama) extra.push(`Ubicación: ${p.cama}.`);
+      if (p.ta || p.fc || p.ritmo) {
+        const vit = [p.ta ? `TA ${p.ta}` : '', p.fc ? `FC ${p.fc}` : '', p.ritmo ? `ECG: ${p.ritmo}` : ''].filter(Boolean).join(', ');
+        extra.push(vit + '.');
+      }
+      if (p.tipo === 'Dispositivo') {
+        const d = p.device || {};
+        const dp = [d.generador, d.modo, d.bateria ? `Bat ${d.bateria}` : '', d.cargaFA ? `FA ${d.cargaFA}` : ''].filter(Boolean).join(' | ');
+        if (dp) extra.push(`Dispositivo: ${dp}.`);
+      }
+      const pend = p.pendiente ? ` Pendiente: ${p.pendiente}` : '';
+      return [
+        header,
+        `- Resumen basal: ${p.resumenBasal || 'Sin datos cargados.'}`,
+        `- Evolución [${p.hospital}] (${fecha}): ${extra.join(' ')} ${p.novedadHoy || ''}${pend}`.replace(/\s+/g, ' ').trim()
+      ].join('\n');
+    }
+
+    function buildTSVRow(p) {
+      const clean = v => String(v || '').replace(/[\t\r\n]+/g, ' ').trim();
+      return [
+        clean(p.cama || 'Ambulatorio'),
+        clean(p.id),
+        clean(p.hospital),
+        clean(formatDateAR(p.fechaIngreso)),
+        clean(p.diagnostico),
+        clean(p.plan),
+        clean(p.novedadHoy),
+        clean(p.pendiente),
+        clean(p.estado),
+        clean(formatDateAR(p.ultimaActualizacion || getTodayISO()))
+      ].join('\t');
+    }
+
+    function switchOutputTab(tab) {
+      activeOutputTab = tab;
+      ['hce', 'doc', 'tsv'].forEach(t => {
+        const btn = document.getElementById(`outTab-${t}`);
+        btn.className = t === tab
+          ? 'py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition'
+          : 'py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+      });
+      updateOutputView();
+    }
+
+    function updateOutputView() {
+      const p = getSelectedPatient();
+      const ta = document.getElementById('outputTextarea');
+      const hint = document.getElementById('outputHint');
+      const docBanner = document.getElementById('docDestinationBanner');
+      const docName = document.getElementById('docDestinationName');
+      const tsvHint = document.getElementById('tsvColumnsHint');
+
+      if (!p) {
+        ta.value = '';
+        docBanner.classList.add('hidden');
+        tsvHint.classList.add('hidden');
+        return;
+      }
+
+      if (activeOutputTab === 'hce') {
+        hint.textContent = 'Texto plano sin negritas ni viñetas';
+        docBanner.classList.add('hidden');
+        tsvHint.classList.add('hidden');
+        ta.value = buildHCEPlainText(p);
+      } else if (activeOutputTab === 'doc') {
+        hint.textContent = 'Bloque anonimizado para Google Docs';
+        docBanner.classList.remove('hidden');
+        tsvHint.classList.add('hidden');
+        docName.textContent = getDocMaestroName(p);
+        ta.value = buildDocMaestroBlock(p);
+      } else {
+        hint.textContent = '10 columnas separadas por tabulador';
+        docBanner.classList.add('hidden');
+        tsvHint.classList.remove('hidden');
+        ta.value = buildTSVRow(p);
+      }
+    }
+
+    // =========================================================================
+    // COPIADO AL PORTAPAPELES (COMPATIBLE CON IFRAMES)
+    // =========================================================================
+    function copyTextToClipboard(text, message) {
+      try {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.left = '-9999px';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        showToast(message || 'Copiado al portapapeles');
+      } catch (e) {
+        showToast('No se pudo copiar automáticamente');
+      }
+    }
+
+    function copyActiveOutput() {
+      const text = document.getElementById('outputTextarea').value;
+      if (!text) return;
+      copyTextToClipboard(text, 'Copiado al portapapeles');
+    }
+
+    function copyPaseSala() {
+      const active = patients.filter(p => p.estado !== 'Alta' && p.estado !== 'Derivado');
+      if (active.length === 0) {
+        showToast('No hay camas activas para copiar');
+        return;
+      }
+      const today = formatDateAR(getTodayISO());
+      const lines = [`PASE DE SALA EP-Dx (${today})`, ''];
+      active.forEach(p => {
+        const cama = p.cama || 'Ambulatorio';
+        lines.push(`${cama} [${p.hospital}] | ${p.id}`);
+        lines.push(`Dx: ${p.diagnostico || '-'}`);
+        lines.push(`Hoy: ${p.novedadHoy || '-'}`);
+        lines.push(`Pendiente: ${p.pendiente || '-'}`);
+        lines.push('');
+      });
+      copyTextToClipboard(lines.join('\n').trim(), 'Pase de sala copiado');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    // =========================================================================
+    // DICTADO POR VOZ (WEB SPEECH API - es-AR)
+    // =========================================================================
+    function toggleDictation() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const status = document.getElementById('micStatus');
+      const btn = document.getElementById('btnMic');
+      const dot = document.getElementById('micDot');
+      const label = document.getElementById('micLabel');
+
+      if (!SpeechRec) {
+        status.classList.remove('hidden');
+        status.className = 'text-[11px] text-amber-700 font-medium';
+        status.textContent = 'Este navegador no soporta dictado por voz nativo. Usá Google Chrome en Windows o Android.';
+        showToast('Navegador sin soporte de voz');
+        return;
+      }
+
+      if (isRecording && recognition) {
+        recognition.stop();
+        return;
+      }
+
+      recognition = new SpeechRec();
+      recognition.lang = 'es-AR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      const textarea = document.getElementById('edNovedadHoy');
+      const baseText = textarea.value ? textarea.value.trim() + ' ' : '';
+      let finalTranscript = '';
+
+      recognition.onstart = () => {
+        isRecording = true;
+        btn.classList.add('bg-rose-600', 'hover:bg-rose-700', 'mic-active');
+        btn.classList.remove('bg-slate-900', 'hover:bg-slate-800');
+        dot.classList.remove('hidden');
+        label.textContent = 'Detener dictado';
+        status.classList.remove('hidden');
+        status.className = 'text-[11px] text-rose-600 font-medium';
+        status.textContent = 'Escuchando en español (es-AR)...';
+      };
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript + ' ';
+          } else {
+            interim += transcript;
+          }
+        }
+        textarea.value = baseText + finalTranscript + interim;
+      };
+
+      recognition.onerror = (event) => {
+        status.classList.remove('hidden');
+        status.className = 'text-[11px] text-amber-700 font-medium';
+        status.textContent = `Aviso de micrófono: ${event.error}`;
+      };
+
+      recognition.onend = () => {
+        isRecording = false;
+        btn.classList.remove('bg-rose-600', 'hover:bg-rose-700', 'mic-active');
+        btn.classList.add('bg-slate-900', 'hover:bg-slate-800');
+        dot.classList.add('hidden');
+        label.textContent = '🎙️ Dictar (Voz)';
+        status.classList.add('hidden');
+        saveCurrentDraft();
+      };
+
+      try {
+        recognition.start();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // =========================================================================
+    // MODAL NUEVO PACIENTE Y ELIMINAR
+    // =========================================================================
+    function openNewPatientModal() {
+      document.getElementById('npFechaIngreso').value = getTodayISO();
+      document.getElementById('newPatientModal').classList.remove('hidden');
+    }
+
+    function closeNewPatientModal() {
+      document.getElementById('newPatientModal').classList.add('hidden');
+      document.getElementById('newPatientForm').reset();
+    }
+
+    function createNewPatient(e) {
+      e.preventDefault();
+      const id = document.getElementById('npId').value.trim().toUpperCase();
+      if (!id) return;
+      if (patients.some(p => p.id === id)) {
+        showToast('Ese ID de paciente ya existe');
+        return;
+      }
+
+      const newP = {
+        id,
+        cama: document.getElementById('npCama').value.trim() || 'Ambulatorio',
+        hospital: document.getElementById('npHospital').value,
+        tipo: document.getElementById('npTipo').value,
+        estado: document.getElementById('npTipo').value === 'Internado' ? 'Internado' : 'Agendado',
+        fechaIngreso: document.getElementById('npFechaIngreso').value || getTodayISO(),
+        edad: document.getElementById('npEdad').value.trim(),
+        sexo: document.getElementById('npSexo').value,
+        diagnostico: document.getElementById('npDiagnostico').value.trim(),
+        plan: document.getElementById('npPlan').value.trim(),
+        resumenBasal: '',
+        novedadHoy: '',
+        pendiente: '',
+        ta: '', fc: '', ritmo: '',
+        fechaNota: getTodayISO(),
+        ultimaActualizacion: getTodayISO(),
+        device: { generador: '', modo: '', bateria: '', sensado: '', umbral: '', impedancia: '', cargaFA: '', terapias: '' }
+      };
+
+      patients.unshift(newP);
+      savePatients();
+      closeNewPatientModal();
+      selectPatient(newP.id);
+      showToast('Paciente agregado');
+    }
+
+    function deleteSelectedPatient() {
+      const p = getSelectedPatient();
+      if (!p) return;
+      patients = patients.filter(item => item.id !== p.id);
+      savePatients();
+      selectedPatientId = patients[0] ? patients[0].id : null;
+      selectPatient(selectedPatientId);
+      renderPatientList();
+      showToast('Paciente eliminado');
+    }
+
+    // =========================================================================
+    // EXPORTAR / IMPORTAR JSON
+    // =========================================================================
+    function exportJSON() {
+      const dataStr = JSON.stringify(patients, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `EP-Dx_respaldo_${getTodayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Respaldo JSON exportado');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Formato inválido');
+          patients = parsed;
+          savePatients();
+          selectedPatientId = patients[0] ? patients[0].id : null;
+          renderPatientList();
+          selectPatient(selectedPatientId);
+          showToast('Respaldo JSON importado');
+        } catch (err) {
+          showToast('Error: archivo JSON inválido');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN MÓVIL POR PESTAÑAS
+    // =========================================================================
+    function switchMobileTab(tab) {
+      if (window.innerWidth >= 1024) return;
+      const panels = {
+        list: document.getElementById('panel-list'),
+        editor: document.getElementById('panel-editor'),
+        output: document.getElementById('panel-output')
+      };
+      ['list', 'editor', 'output'].forEach(k => {
+        const btn = document.getElementById(`mobTab-${k}`);
+        if (k === tab) {
+          panels[k].classList.remove('hidden');
+          panels[k].classList.add('flex');
+          btn.className = 'flex-1 py-2.5 text-center border-b-2 border-teal-400 text-teal-300';
+        } else {
+          panels[k].classList.add('hidden');
+          panels[k].classList.remove('flex');
+          btn.className = 'flex-1 py-2.5 text-center border-b-2 border-transparent text-slate-400';
+        }
+      });
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPatients();
+      selectedPatientId = patients[0] ? patients[0].id : null;
+      renderPatientList();
+      selectPatient(selectedPatientId);
+    });
+  </script>
+</body>
+</html>
