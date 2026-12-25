@@ -29,7 +29,6 @@
         <button onclick="nuevoPaciente()" class="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg transition">+ Nuevo</button>
       </div>
 
-      <!-- Cuadro de búsqueda -->
       <div class="relative">
         <input
           id="buscadorPacientes"
@@ -133,14 +132,16 @@
       </div>
 
       <div>
-        <div class="flex items-center justify-between mb-1">
+        <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
           <label class="text-[11px] font-medium text-slate-600">Evolución / Novedad de Hoy</label>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="ajustarCuadro('novedad')" class="text-[11px] text-cyan-700 hover:underline">Ajustar cuadro</button>
-            <button id="btnVoz" type="button" onclick="toggleVoz()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg transition">Dictar por voz</button>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="ajustarCuadro('novedad')" class="text-[11px] text-cyan-700 hover:underline">Ajustar</button>
+            <button type="button" onclick="clasificarDictado()" class="bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold px-2 py-1 rounded-lg transition" title="Detecta medicación, estudios y pendientes dentro de Evolución">Clasificar dictado</button>
+            <button id="btnVoz" type="button" onclick="toggleVoz()" class="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg transition">Dictar por voz</button>
           </div>
         </div>
-        <textarea id="novedad" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-cyan-500 resize-y"></textarea>
+        <textarea id="novedad" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-cyan-500 resize-y" placeholder="Dictá o escribí separado por puntos. Ej: Inicia apixabán 5 mg c/12 hs. ECG hoy en RS. Pendiente control en 15 días."></textarea>
+        <div id="avisoClasificador" class="hidden mt-1.5 text-[11px] bg-violet-50 border border-violet-200 text-violet-800 rounded-lg px-2.5 py-1.5"></div>
       </div>
 
       <div>
@@ -192,6 +193,23 @@
     const STORAGE_KEY = 'ep_dx_pacientes_v4';
     const DEFAULT_PACIENTES = [
       {
+        uid: 'pac-9478',
+        cama: 'Consultorio / Guardia',
+        idPaciente: 'PAC-9478-201068',
+        hospital: 'HSR',
+        tipoConsulta: 'Arritmias',
+        estado: 'Derivado',
+        edadSexo: 'Mujer 57a',
+        fechaIngreso: '21/12/2026',
+        diagnostico: 'FAARV + Estenosis mitral reumática moderada / IM leve, dilatación severa AI, HTA, hipotiroidismo, tabaquismo activo (10 cig/d). Quirúrgicos: colecistectomía y hernioplastia.',
+        medicacion: 'Valsartán 80 mg/día (Sarval), nebivolol 2,5 mg/día, levotiroxina 75 mcg/día (T4), rivaroxabán 20 mg/día.',
+        estudios: 'ECG (21/12/2026): FAARV, FC 140 lpm. PEG (08/05/2026): submáxima negativa (450 kgm/min, 93% FCMT, CF II 4,2 METs). Eco Doppler (07/05/2026): dilatación severa AI, FEY preservada, relajación prolongada, EM reumática moderada / IM leve, IT leve con presiones derechas levemente aumentadas. Holter 24 hs (05/2026): RS FC 76 (56-127), ESV frecuentes con salvas TA (máx 12 lat).',
+        plan: 'Control de frecuencia / intento de reversión en guardia',
+        novedad: 'Palpitaciones; consulta previa en guardia hace 1 sem por palpitaciones y dolor precordial. TA 125/80 mmHg, FC 140 lpm irregular (FAARV), ingurgitación yugular (+), sin edemas.',
+        pendiente: 'Nuevo ecocardiograma Doppler para reevaluar severidad de estenosis mitral.',
+        ultimaActualizacion: '21/12/2026'
+      },
+      {
         uid: 'pac-6598',
         cama: 'UTI abierta - Cama 4',
         idPaciente: 'PAC-6598-280868',
@@ -218,6 +236,68 @@
     function hoyStr() {
       const d = new Date();
       return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    }
+
+    function normalizarTexto(s) {
+      return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function clasificarDictado() {
+      const texto = document.getElementById('novedad').value.trim();
+      const aviso = document.getElementById('avisoClasificador');
+      if (!texto) {
+        aviso.textContent = 'Escribí o dictá algo en Evolución antes de clasificar.';
+        aviso.classList.remove('hidden');
+        return;
+      }
+
+      const oraciones = texto.split(/(?<=[.;\n])\s+/).map(o => o.trim()).filter(Boolean);
+
+      const regexMed = /\b(inicia|agrega|comienza|suma|reinicia|suspende|retira|rota|aumenta|reduce|titula|se indica|indico|medicacion|mg|mcg|c\/12|c\/24|amiodarona|bisoprolol|nebivolol|metoprolol|carvedilol|atenolol|rivaroxaban|apixaban|dabigatran|edoxaban|acenocumarol|warfarina|enoxaparina|enalapril|losartan|valsartan|telmisartan|sacubitril|amlodipina|diltiazem|verapamilo|furosemida|espironolactona|eplerenona|dapagliflozina|empagliflozina|atorvastatina|rosuvastatina|aspirina|aas|clopidogrel|ticagrelor|propafenona|flecainida|sotalol|digoxina|levotiroxina|t4|anticoagulacion)\b/i;
+
+      const regexEst = /\b(ecg|electro|electrocardiograma|eco|ecocardiograma|ete|holter|peg|ergometria|ccg|cinecoronariografia|lab|laboratorio|rin|troponina|bnp|pro-?bnp|potasio|creatinina|urea|hemoglobina|plaquetas|tsh|tac|rmn|rx|radiografia)\b/i;
+
+      const regexPend = /\b(pendiente|falta|reevaluar|revaluar|programar|agendar|solicitar|pedir|proxima cita|proximo control)\b/i;
+
+      const medArea = document.getElementById('medicacion');
+      const estArea = document.getElementById('estudios');
+      const pendInput = document.getElementById('pendiente');
+
+      const agregados = { med: 0, est: 0, pend: 0 };
+      const fechaTag = `(${hoyStr()})`;
+
+      oraciones.forEach(oracion => {
+        const norm = normalizarTexto(oracion);
+        const esPend = regexPend.test(norm);
+        const esEst = regexEst.test(norm);
+        const esMed = regexMed.test(norm);
+
+        if (esMed && !normalizarTexto(medArea.value).includes(norm)) {
+          medArea.value = (medArea.value ? medArea.value.trim() + ' | ' : '') + `${fechaTag} ${oracion}`;
+          agregados.med++;
+        }
+        if (esEst && !normalizarTexto(estArea.value).includes(norm)) {
+          estArea.value = (estArea.value ? estArea.value.trim() + ' | ' : '') + `${fechaTag} ${oracion}`;
+          agregados.est++;
+        }
+        if (esPend && !normalizarTexto(pendInput.value).includes(norm)) {
+          pendInput.value = (pendInput.value ? pendInput.value.trim() + ' | ' : '') + oracion;
+          agregados.pend++;
+        }
+      });
+
+      const resumen = [];
+      if (agregados.med) resumen.push(`Medicación (+${agregados.med})`);
+      if (agregados.est) resumen.push(`Estudios (+${agregados.est})`);
+      if (agregados.pend) resumen.push(`Pendiente (+${agregados.pend})`);
+
+      if (resumen.length) {
+        aviso.textContent = 'Actualizado automáticamente: ' + resumen.join(', ') + '. Revisá y tocá Guardar.';
+        generarSalidas(leerFormulario());
+      } else {
+        aviso.textContent = 'No se detectaron nuevos fármacos, estudios ni pendientes (o ya estaban cargados).';
+      }
+      aviso.classList.remove('hidden');
     }
 
     function ajustarCuadro(id) {
@@ -260,11 +340,11 @@
       const cont = document.getElementById('listaPacientes');
       const contador = document.getElementById('contadorPacientes');
       const inputBusq = document.getElementById('buscadorPacientes');
-      const termino = (inputBusq ? inputBusq.value : '').trim().toLowerCase();
+      const termino = normalizarTexto((inputBusq ? inputBusq.value : '').trim());
 
       const filtrados = pacientes.filter(p => {
         if (!termino) return true;
-        const bloque = [
+        const bloque = normalizarTexto([
           p.cama,
           p.idPaciente,
           p.hospital,
@@ -276,7 +356,7 @@
           p.plan,
           p.novedad,
           p.pendiente
-        ].join(' ').toLowerCase();
+        ].join(' '));
         return bloque.includes(termino);
       });
 
@@ -301,6 +381,7 @@
           seleccionadoUid = p.uid;
           renderLista();
           cargarFormulario(p);
+          document.getElementById('avisoClasificador').classList.add('hidden');
         };
         btn.innerHTML = `
           <div class="flex justify-between items-center text-xs">
@@ -437,6 +518,7 @@
         ultimaActualizacion: hoyStr()
       };
       cargarFormulario(vacio);
+      document.getElementById('avisoClasificador').classList.add('hidden');
     }
 
     function eliminarPaciente() {
@@ -501,7 +583,7 @@
     function toggleVoz() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
-        alert('Tu navegador no soporta dictado por voz.');
+        alert('Este navegador no soporta dictado por voz. Usá Chrome o Edge.');
         return;
       }
       const btn = document.getElementById('btnVoz');
@@ -513,20 +595,31 @@
       }
       recognition = new SR();
       recognition.lang = 'es-AR';
-      recognition.continuous = true;
+      recognition.continuous = false;
       recognition.interimResults = false;
+
       recognition.onresult = (event) => {
-        const txt = event.results[event.results.length - 1][0].transcript;
+        const txt = event.results[0][0].transcript;
         const area = document.getElementById('novedad');
         area.value = (area.value ? area.value + ' ' : '') + txt;
+      };
+      recognition.onerror = (event) => {
+        alert('Error de micrófono: ' + event.error);
+        dictando = false;
+        btn.textContent = 'Dictar por voz';
       };
       recognition.onend = () => {
         dictando = false;
         btn.textContent = 'Dictar por voz';
       };
-      recognition.start();
-      dictando = true;
-      btn.textContent = 'Detener dictado...';
+
+      try {
+        recognition.start();
+        dictando = true;
+        btn.textContent = 'Escuchando...';
+      } catch (e) {
+        alert('No se pudo iniciar el micrófono: ' + e.message);
+      }
     }
 
     document.addEventListener('DOMContentLoaded', cargarDatos);
